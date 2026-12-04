@@ -21,9 +21,10 @@ for attempt in {1..30}; do
 done
 mysqladmin --protocol=socket ping --silent
 
-#clone and cd into the repo
+# Clone this repository and cd into the app directory.
+GITHUB_USERNAME=${GITHUB_USERNAME:-cs390f26}
 runuser -u ec2-user -- git clone \
-    https://github.com/cs390f26/personality-quiz-monolith.git \
+    "https://github.com/${GITHUB_USERNAME}/personality-quiz-phase2.git" \
     "$APP_DIR"
 
 #create a virtual environment, upgrade + install the necesary packages

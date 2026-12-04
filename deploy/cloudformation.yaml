@@ -1,2 +1,65 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: CloudFormation template for deploying the personality quiz application.
+Description: >-
+  Personality Quiz monolith on a single EC2 instance. The instance downloads
+  deploy/userdata.sh from the selected GitHub repository and provisions the app.
+
+Parameters:
+  GitHubUsername:
+    Type: String
+    Description: >-
+      GitHub username or organization that owns the personality-quiz-phase2
+      repository. The repository must be public and its main branch up to date.
+    AllowedPattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+    ConstraintDescription: Enter a valid GitHub username or organization.
+  SSHLocation:
+    Type: String
+    Description: Trusted IPv4 CIDR allowed to connect to SSH (port 22).
+    AllowedPattern: "^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/(?:3[0-2]|[12]?[0-9])$"
+    ConstraintDescription: Enter an IPv4 CIDR range, preferably your IP with /32.
+
+Resources:
+  PersonalityQuizSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Personality Quiz - SSH and HTTP
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHLocation
+          Description: SSH from the trusted CIDR
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: HTTP
+      Tags:
+        - Key: Name
+          Value: personality-quiz-web
+
+  PersonalityQuizInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+      InstanceType: t3.micro
+      KeyName: vockey
+      SecurityGroupIds:
+        - !GetAtt PersonalityQuizSecurityGroup.GroupId
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/personality-quiz-phase2/main/deploy/userdata.sh" \
+            -o /tmp/personality-quiz-userdata.sh
+          GITHUB_USERNAME="${GitHubUsername}" bash /tmp/personality-quiz-userdata.sh
+      Tags:
+        - Key: Name
+          Value: personality-quiz
+
+Outputs:
+  PublicIP:
+    Description: Public IPv4 address of the instance
+    Value: !GetAtt PersonalityQuizInstance.PublicIp
+  ApplicationURL:
+    Description: URL of the Personality Quiz application
+    Value: !Sub "http://${PersonalityQuizInstance.PublicDnsName}"
