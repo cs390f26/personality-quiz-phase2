@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>True Colors Personality Quiz</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <header>
+        <h1>True Colors Personality Quiz</h1>
+    </header>
+
+    <main>
+        <section class="welcome-card">
+            <h2>True Colors Personality Assessment</h2>
+
+            <p>
+                This personality quiz is based on the True Colors test, which categorizes personalities into four distinct colors.
+                Each color represents a different personality type. You will answer 10 multiple-choice questions to learn which
+                personality category best matches your responses.
+            </p>
+
+            <p class="personality-colors">
+                <span class="color-blue">Blue</span>
+                <span class="color-green">Green</span>
+                <span class="color-gold">Gold</span>
+                <span class="color-orange">Orange</span>
+            </p>
+
+            <img src="{{ url_for('static', filename='assets/True_Colors_Logo.webp') }}" alt="True Colors logo" class="logo-image" />
+
+            <div class="quiz-details">
+                <h3>How it works</h3>
+                <ul>
+                    <li>Enter your name before completing the quiz.</li>
+                    <li>Answer all 10 multiple-choice questions.</li>
+                    <li>Submit the quiz to view your personality result.</li>
+                    <li>View overall statistics from completed quiz attempts.</li>
+                </ul>
+            </div>
+
+            <a class="start-button" href="{{ url_for('quiz_page') }}">Start Quiz</a>
+        </section>
+
+        <section class="history-card" aria-labelledby="attempt-history-heading">
+            <h2 id="attempt-history-heading">Past Quiz Attempts</h2>
+            <p class="history-note" aria-live="polite">Loading quiz activity...</p>
+            <p class="attempt-history-message" role="status">Loading past attempts...</p>
+            <ul class="attempt-history-list"></ul>
+        </section>
+    </main>
+
+    <footer>
+        Personality Quiz Project
+    </footer>
+
+    <script>
+        const activityNote = document.querySelector(".history-note");
+        const attemptHistoryMessage = document.querySelector(".attempt-history-message");
+        const attemptHistoryList = document.querySelector(".attempt-history-list");
+
+        async function getJson(url) {
+            const response = await fetch(url);
+            let data;
+            try {
+                data = await response.json();
+            } catch {
+                throw new Error(`The server returned an invalid response (${response.status}).`);
+            }
+
+            if (!response.ok) {
+                throw new Error(data?.error?.message || `Request failed (${response.status}).`);
+            }
+            return data;
+        }
+
+        function renderAttempts(data) {
+            if (!data || !Array.isArray(data.results)) {
+                throw new Error("The server returned invalid quiz attempt history.");
+            }
+
+            if (data.results.length === 0) {
+                attemptHistoryMessage.textContent = "No completed quiz attempts yet.";
+                return;
+            }
+
+            const items = document.createDocumentFragment();
+            for (const result of data.results) {
+                if (
+                    !Number.isInteger(result.resultId) ||
+                    result.resultId < 1 ||
+                    typeof result.personName !== "string" ||
+                    typeof result.completedDate !== "string" ||
+                    !Array.isArray(result.personalities) ||
+                    result.personalities.some((personality) =>
+                        typeof personality !== "string"
+                    )
+                ) {
+                    throw new Error("The server returned invalid quiz attempt history.");
+                }
+
+                const item = document.createElement("li");
+                item.className = "attempt-history-item";
+                const details = document.createElement("span");
+                details.className = "attempt-history-details";
+                details.textContent =
+                    `${result.personName} — ${result.personalities.join(" / ")} · ${result.completedDate}`;
+                const link = document.createElement("a");
+                link.className = "attempt-result-link";
+                link.href = `/results?resultId=${encodeURIComponent(result.resultId)}`;
+                link.textContent = "View Results";
+                item.append(details, link);
+                items.append(item);
+            }
+
+            attemptHistoryList.replaceChildren(items);
+            attemptHistoryMessage.hidden = true;
+        }
+
+        getJson("/statistics")
+            .then((data) => {
+                if (!Number.isInteger(data.totalCompleted) || data.totalCompleted < 0) {
+                    throw new Error("The server returned invalid quiz statistics.");
+                }
+                const attempts = data.totalCompleted;
+                activityNote.textContent = `${attempts} quiz ${attempts === 1 ? "attempt" : "attempts"} completed. Individual recent results are not available yet.`;
+            })
+            .catch((error) => {
+                activityNote.textContent = error instanceof Error
+                    ? `Quiz activity could not be loaded: ${error.message}`
+                    : "Quiz activity could not be loaded. Please try again later.";
+            });
+
+        getJson("/quiz-results")
+            .then(renderAttempts)
+            .catch((error) => {
+                attemptHistoryMessage.textContent = error instanceof Error
+                    ? `Past attempts could not be loaded: ${error.message}`
+                    : "Past attempts could not be loaded.";
+            });
+    </script>
+</body>
+</html>
