@@ -1,130 +1,73 @@
 #!/bin/bash
 set -euo pipefail
 
-exec > >(tee -a /var/log/personality-quiz-userdata.log) 2>&1
-
 APP_DIR=/home/ec2-user/personality-quiz-monolith
-: "${GITHUB_USERNAME:?GITHUB_USERNAME is required}"
-: "${DB_HOST:?DB_HOST is required}"
-: "${DB_SECRET_ARN:?DB_SECRET_ARN is required}"
+GITHUB_USERNAME=${GITHUB_USERNAME:-cs390f26}
 
-echo "Installing application prerequisites."
+echo "Installing the application."
 dnf install -y git python3.12
+runuser -u ec2-user -- git clone --branch main --depth 1 \
+    "https://github.com/${GITHUB_USERNAME}/personality-quiz-phase2.git" "$APP_DIR"
 
-echo "Cloning the application repository."
-runuser -u ec2-user -- git clone --depth 1 \
-    "https://github.com/${GITHUB_USERNAME}/personality-quiz-phase2.git" \
-    "$APP_DIR"
+cd "$APP_DIR"
+runuser -u ec2-user -- python3.12 -m venv .venv
+runuser -u ec2-user -- .venv/bin/pip install -r requirements.txt -e .
 
-echo "Installing the application and Python dependencies."
-runuser -u ec2-user -- bash -e -c '
-    cd /home/ec2-user/personality-quiz-monolith
-    python3.12 -m venv .venv
-    .venv/bin/pip install --upgrade pip
-    .venv/bin/pip install -r requirements.txt
-    .venv/bin/pip install -e .
-'
+if [[ -n "${DB_SECRET_ARN:-}" ]]; then
+    echo "Configuring RDS."
+    : "${DB_HOST:?Set DB_HOST to the RDS endpoint}"
+    : "${AWS_DEFAULT_REGION:?Set AWS_DEFAULT_REGION to the RDS region}"
+    DB_PORT=${DB_PORT:-3306}
+    database_auth=$(printf 'DB_SECRET_ARN=%s\nAWS_DEFAULT_REGION=%s' \
+        "$DB_SECRET_ARN" "$AWS_DEFAULT_REGION")
+else
+    echo "Configuring local MariaDB."
+    dnf install -y mariadb105-server
+    systemctl enable --now mariadb
+    for attempt in {1..30}; do
+        if mysqladmin --protocol=socket ping --silent; then
+            break
+        fi
+        sleep 2
+    done
+    mysqladmin --protocol=socket ping --silent
 
-echo "Retrieving database credentials from Secrets Manager."
-umask 077
-APP_DIR="$APP_DIR" \
-DB_HOST="$DB_HOST" \
-DB_SECRET_ARN="$DB_SECRET_ARN" \
-"$APP_DIR/.venv/bin/python" - <<'PY'
-import json
-import os
-import pwd
-from pathlib import Path
+    password=$(openssl rand -hex 16)
+    mysql --protocol=socket --user=root <<SQL
+CREATE DATABASE IF NOT EXISTS personality_quiz;
+CREATE USER IF NOT EXISTS 'quiz_app'@'127.0.0.1' IDENTIFIED BY '$password';
+ALTER USER 'quiz_app'@'127.0.0.1' IDENTIFIED BY '$password';
+GRANT ALL PRIVILEGES ON personality_quiz.* TO 'quiz_app'@'127.0.0.1';
+SQL
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    database_auth=$(printf 'DB_USER=quiz_app\nDB_PASSWORD=%s' "$password")
+fi
 
-import boto3
+runuser -u ec2-user -- bash -c 'umask 077; cat > .env' <<ENV
+DB_HOST=$DB_HOST
+DB_PORT=$DB_PORT
+DB_NAME=personality_quiz
+$database_auth
+ENV
 
-secret_response = boto3.client("secretsmanager").get_secret_value(
-    SecretId=os.environ["DB_SECRET_ARN"]
-)
-credentials = json.loads(secret_response["SecretString"])
-username = credentials.get("username")
-password = credentials.get("password")
-if not isinstance(username, str) or not username:
-    raise RuntimeError("The database secret has no username.")
-if not isinstance(password, str) or not password:
-    raise RuntimeError("The database secret has no password.")
+echo "Creating the quiz tables and loading sample data."
+runuser -u ec2-user -- .venv/bin/python scripts/create_tables.py
+runuser -u ec2-user -- .venv/bin/python scripts/seed.py
 
-env_path = Path(os.environ["APP_DIR"]) / ".env"
-env_values = {
-    "DB_HOST": os.environ["DB_HOST"],
-    "DB_PORT": "3306",
-    "DB_NAME": "personality_quiz",
-    "DB_USER": username,
-    "DB_PASSWORD": password,
-}
-descriptor = os.open(env_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(descriptor, "w", encoding="utf-8") as env_file:
-    for key, value in env_values.items():
-        env_file.write(f"{key}={value}\n")
-
-ec2_user = pwd.getpwnam("ec2-user")
-os.chown(env_path, ec2_user.pw_uid, ec2_user.pw_gid)
-PY
-
-echo "Waiting for RDS to accept connections."
-(
-    cd "$APP_DIR"
-    "$APP_DIR/.venv/bin/python" - <<'PY'
-import time
-
-import mysql.connector
-
-from personality_quiz.settings import ensure_settings
-
-settings = ensure_settings()
-last_error = None
-for attempt in range(30):
-    try:
-        connection = mysql.connector.connect(
-            host=settings["DB_HOST"],
-            port=int(settings["DB_PORT"]),
-            user=settings["DB_USER"],
-            password=settings["DB_PASSWORD"],
-            database=settings["DB_NAME"],
-            connection_timeout=5,
-        )
-    except mysql.connector.Error as exc:
-        last_error = exc
-        if attempt < 29:
-            print(f"RDS is not ready yet; retry {attempt + 1}/30.")
-            time.sleep(10)
-    else:
-        connection.close()
-        print("RDS connection is ready.")
-        break
-else:
-    raise SystemExit(f"RDS did not become available: {last_error}")
-PY
-)
-
-echo "Creating database tables and loading sample data."
-runuser -u ec2-user -- bash -e -c '
-    cd /home/ec2-user/personality-quiz-monolith
-    .venv/bin/python scripts/create_tables.py
-    .venv/bin/python scripts/seed.py
-'
-
-echo "Installing and starting the application service."
-install -o root -g root -m 0644 \
-    "$APP_DIR/deploy/personality_quiz.service" \
-    /etc/systemd/system/personality_quiz.service
+echo "Starting the application."
+install -m 0644 deploy/personality_quiz.service /etc/systemd/system/personality_quiz.service
 systemctl daemon-reload
 systemctl enable --now personality_quiz.service
 
-echo "Checking application health."
 for attempt in {1..30}; do
-    if curl --fail --silent http://127.0.0.1/health >/dev/null; then
-        echo "Personality Quiz is responding on port 80."
+    if curl -fsS --max-time 3 http://127.0.0.1/health >/dev/null 2>&1; then
+        echo "Personality Quiz is ready on port 80."
         exit 0
     fi
     sleep 2
 done
 
-systemctl status personality_quiz.service --no-pager || true
-echo "Application health check failed." >&2
+journalctl -u personality_quiz.service --no-pager -n 30
+echo "Personality Quiz failed its health check." >&2
 exit 1

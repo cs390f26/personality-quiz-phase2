@@ -1,116 +1,66 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: >-
-  Personality Quiz on a single EC2 instance using Amazon RDS for MySQL and
-  Secrets Manager for database credentials.
+Description: Personality Quiz on one EC2 instance with private MySQL RDS in an existing VPC.
 
 Parameters:
   GitHubUsername:
     Type: String
-    Description: GitHub username or organization containing personality-quiz-phase2.
+    Default: cs390f26
+    Description: Owner of the public personality-quiz-phase2 repository to deploy from main.
     AllowedPattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
-    ConstraintDescription: Enter a valid GitHub username or organization.
-
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing VPC, such as the Learner Lab default VPC.
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Subnet in this VPC with an internet gateway route for EC2.
+  SecondSubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Second subnet in the same VPC in a different Availability Zone.
   SSHLocation:
     Type: String
-    Description: Trusted IPv4 CIDR allowed to connect to SSH (port 22).
+    Description: Trusted IPv4 CIDR for SSH, such as your public IP with /32.
     AllowedPattern: "^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/(?:3[0-2]|[12]?[0-9])$"
-    ConstraintDescription: Enter an IPv4 CIDR range, preferably your IP with /32.
-
   InstanceProfileName:
     Type: String
     Default: LabInstanceProfile
-    Description: Instance profile with permission to read the database secret.
-
+    Description: Existing EC2 instance profile allowed to read the database secret.
   KeyName:
     Type: AWS::EC2::KeyPair::KeyName
     Default: vockey
-    Description: EC2 key pair used for SSH access.
+    Description: EC2 key pair for SSH access.
 
 Resources:
-  PersonalityQuizVpc:
-    Type: AWS::EC2::VPC
+  PersonalityQuizSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
     Properties:
-      CidrBlock: 10.0.0.0/16
-      EnableDnsSupport: true
-      EnableDnsHostnames: true
-      Tags:
-        - Key: Name
-          Value: personality-quiz-vpc
+      GroupDescription: Allow HTTP and SSH to Personality Quiz.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SSHLocation
 
-  InternetGateway:
-    Type: AWS::EC2::InternetGateway
+  DatabaseSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
     Properties:
-      Tags:
-        - Key: Name
-          Value: personality-quiz-igw
+      GroupDescription: Allow MySQL only from the Personality Quiz EC2 instance.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 3306
+          ToPort: 3306
+          SourceSecurityGroupId: !GetAtt PersonalityQuizSecurityGroup.GroupId
 
-  VpcGatewayAttachment:
-    Type: AWS::EC2::VPCGatewayAttachment
+  DatabaseSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
     Properties:
-      VpcId: !Ref PersonalityQuizVpc
-      InternetGatewayId: !Ref InternetGateway
-
-  PublicSubnet:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref PersonalityQuizVpc
-      CidrBlock: 10.0.1.0/24
-      AvailabilityZone:
-        Fn::Select:
-          - 0
-          - Fn::GetAZs: ""
-      MapPublicIpOnLaunch: true
-      Tags:
-        - Key: Name
-          Value: personality-quiz-public
-
-  DatabaseSubnetA:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref PersonalityQuizVpc
-      CidrBlock: 10.0.11.0/24
-      AvailabilityZone:
-        Fn::Select:
-          - 0
-          - Fn::GetAZs: ""
-      Tags:
-        - Key: Name
-          Value: personality-quiz-db-a
-
-  DatabaseSubnetB:
-    Type: AWS::EC2::Subnet
-    Properties:
-      VpcId: !Ref PersonalityQuizVpc
-      CidrBlock: 10.0.12.0/24
-      AvailabilityZone:
-        Fn::Select:
-          - 1
-          - Fn::GetAZs: ""
-      Tags:
-        - Key: Name
-          Value: personality-quiz-db-b
-
-  PublicRouteTable:
-    Type: AWS::EC2::RouteTable
-    Properties:
-      VpcId: !Ref PersonalityQuizVpc
-      Tags:
-        - Key: Name
-          Value: personality-quiz-public
-
-  PublicRoute:
-    Type: AWS::EC2::Route
-    DependsOn: VpcGatewayAttachment
-    Properties:
-      RouteTableId: !Ref PublicRouteTable
-      DestinationCidrBlock: 0.0.0.0/0
-      GatewayId: !Ref InternetGateway
-
-  PublicSubnetRouteTableAssociation:
-    Type: AWS::EC2::SubnetRouteTableAssociation
-    Properties:
-      SubnetId: !Ref PublicSubnet
-      RouteTableId: !Ref PublicRouteTable
+      DBSubnetGroupDescription: Two Availability Zones for Personality Quiz RDS.
+      SubnetIds: [!Ref PublicSubnetId, !Ref SecondSubnetId]
 
   DatabaseCredentials:
     Type: AWS::SecretsManager::Secret
@@ -122,43 +72,6 @@ Resources:
         PasswordLength: 32
         ExcludePunctuation: true
 
-  PersonalityQuizSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: Personality Quiz - SSH and HTTP
-      VpcId: !Ref PersonalityQuizVpc
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 22
-          ToPort: 22
-          CidrIp: !Ref SSHLocation
-          Description: SSH from the trusted CIDR
-        - IpProtocol: tcp
-          FromPort: 80
-          ToPort: 80
-          CidrIp: 0.0.0.0/0
-          Description: HTTP
-
-  DatabaseSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: Allow MySQL only from the Personality Quiz EC2 instance.
-      VpcId: !Ref PersonalityQuizVpc
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 3306
-          ToPort: 3306
-          SourceSecurityGroupId: !GetAtt PersonalityQuizSecurityGroup.GroupId
-          Description: MySQL from the application instance
-
-  DatabaseSubnetGroup:
-    Type: AWS::RDS::DBSubnetGroup
-    Properties:
-      DBSubnetGroupDescription: Subnets for the Personality Quiz database.
-      SubnetIds:
-        - !Ref DatabaseSubnetA
-        - !Ref DatabaseSubnetB
-
   PersonalityQuizDatabase:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Delete
@@ -167,21 +80,21 @@ Resources:
       DBName: personality_quiz
       Engine: mysql
       DBInstanceClass: db.t3.micro
-      AllocatedStorage: 20
+      AllocatedStorage: "20"
       StorageType: gp2
-      MasterUsername: quiz_app
-      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:password}}"
-      DBSubnetGroupName: !Ref DatabaseSubnetGroup
-      VPCSecurityGroups:
-        - !GetAtt DatabaseSecurityGroup.GroupId
+      MultiAZ: false
+      BackupRetentionPeriod: 0
       PubliclyAccessible: false
-      BackupRetentionPeriod: 1
+      DBSubnetGroupName: !Ref DatabaseSubnetGroup
+      VPCSecurityGroups: [!GetAtt DatabaseSecurityGroup.GroupId]
+      MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:username}}"
+      MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:password}}"
 
   PersonalityQuizInstance:
     Type: AWS::EC2::Instance
-    DependsOn:
-      - PublicRoute
-      - PublicSubnetRouteTableAssociation
+    CreationPolicy:
+      ResourceSignal:
+        Timeout: PT8M
     Properties:
       ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
       InstanceType: t3.micro
@@ -190,36 +103,42 @@ Resources:
       NetworkInterfaces:
         - DeviceIndex: "0"
           AssociatePublicIpAddress: true
-          GroupSet:
-            - !GetAtt PersonalityQuizSecurityGroup.GroupId
-          SubnetId: !Ref PublicSubnet
+          GroupSet: [!GetAtt PersonalityQuizSecurityGroup.GroupId]
+          SubnetId: !Ref PublicSubnetId
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
           set -euo pipefail
-          curl -fsSL "https://raw.githubusercontent.com/${GitHubUsername}/personality-quiz-phase2/main/deploy/userdata.sh" \
-            -o /tmp/personality-quiz-userdata.sh
+          trap '/opt/aws/bin/cfn-signal -e "$?" --stack "${AWS::StackName}" --resource PersonalityQuizInstance --region "${AWS::Region}"' EXIT
+
+          bootstrap=$(mktemp)
+          curl -fsSL --connect-timeout 10 --max-time 60 \
+            "https://raw.githubusercontent.com/${GitHubUsername}/personality-quiz-phase2/main/deploy/userdata.sh" \
+            -o "$bootstrap"
+
           GITHUB_USERNAME="${GitHubUsername}" \
           DB_HOST="${PersonalityQuizDatabase.Endpoint.Address}" \
+          DB_PORT="${PersonalityQuizDatabase.Endpoint.Port}" \
           DB_SECRET_ARN="${DatabaseCredentials}" \
-            bash /tmp/personality-quiz-userdata.sh
+          AWS_DEFAULT_REGION="${AWS::Region}" \
+            bash "$bootstrap"
       Tags:
         - Key: Name
           Value: personality-quiz
 
 Outputs:
   ApplicationURL:
-    Description: URL of the Personality Quiz application.
-    Value: !Sub "http://${PersonalityQuizInstance.PublicDnsName}"
+    Description: HTTP URL of the Personality Quiz website.
+    Value: !Sub "http://${PersonalityQuizInstance.PublicIp}"
 
   PublicIP:
-    Description: Public IPv4 address of the EC2 instance.
+    Description: Public IPv4 address for SSH.
     Value: !GetAtt PersonalityQuizInstance.PublicIp
 
   DatabaseEndpoint:
-    Description: Private RDS endpoint used by the application.
+    Description: Private MySQL hostname.
     Value: !GetAtt PersonalityQuizDatabase.Endpoint.Address
 
   DatabaseSecretArn:
-    Description: ARN of the generated database credentials secret.
+    Description: ARN of the generated database credentials.
     Value: !Ref DatabaseCredentials

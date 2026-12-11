@@ -10,7 +10,7 @@ The quiz lets a participant answer questions, see their personality result (incl
 | Guide | Contents |
 | --- | --- |
 | [Development setup](docs/development.md) | Python environment, MySQL setup, test commands, sample data, and running the app |
-| [Deploy on EC2](docs/deploy.md) | Deployment guide |
+| [Deployment](docs/deploy.md) | EC2 with MariaDB or CloudFormation with RDS |
 
 ## Quick start
 
