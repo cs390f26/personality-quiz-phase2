@@ -5,6 +5,7 @@ from collections import Counter
 
 import mysql.connector
 from flask import Flask, jsonify, render_template, request
+from flask_cors import CORS
 
 from personality_quiz import db
 
@@ -92,6 +93,7 @@ def _result_json(result):
 def create_app() -> Flask:
     """Create an app without opening a database connection at import time."""
     app = Flask(__name__)
+    CORS(app, origins="*", send_wildcard=True)
 
     @app.errorhandler(db.DatabaseUnavailableError)
     @app.errorhandler(mysql.connector.Error)
