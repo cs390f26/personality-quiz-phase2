@@ -1,5 +1,6 @@
 flask
 gunicorn
+boto3
 mysql-connector-python
 pytest
 pytest-cov
