@@ -65,3 +65,17 @@ The EC2 bootstrap retrieves the password from Secrets Manager using its
 instance profile. CloudFormation does not put the password into user data or
 template parameters. The database deletion policy creates a final snapshot
 when the stack is deleted; that snapshot may continue to incur charges.
+
+## Delete the Stack
+
+```bash
+aws cloudformation delete-stack \
+  --region us-east-1 \
+  --stack-name personality-quiz
+```
+
+```bash
+aws cloudformation wait stack-delete-complete \
+  --region us-east-1 \
+  --stack-name personality-quiz
+```

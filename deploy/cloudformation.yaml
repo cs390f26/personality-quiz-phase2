@@ -161,8 +161,8 @@ Resources:
 
   PersonalityQuizDatabase:
     Type: AWS::RDS::DBInstance
-    DeletionPolicy: Snapshot
-    UpdateReplacePolicy: Snapshot
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       DBName: personality_quiz
       Engine: mysql
