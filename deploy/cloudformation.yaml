@@ -128,7 +128,7 @@ Resources:
 
 Outputs:
   ApplicationURL:
-    Description: HTTP URL of the Personality Quiz website.
+    Description: Base HTTP URL of the Personality Quiz API.
     Value: !Sub "http://${PersonalityQuizInstance.PublicIp}"
 
   PublicIP:

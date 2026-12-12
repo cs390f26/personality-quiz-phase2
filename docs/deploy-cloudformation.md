@@ -1,6 +1,6 @@
 # Deploy with CloudFormation
 
-This deployment creates an EC2 web server and a private MySQL RDS database in an existing VPC.
+This deployment creates an EC2 API server and a private MySQL RDS database in an existing VPC. The [website bucket](deploy-s3.md) is deployed separately.
 
 ## 1. Prepare AWS and GitHub
 
@@ -8,7 +8,7 @@ This deployment creates an EC2 web server and a private MySQL RDS database in an
 2. Push the project to a public GitHub repository on the `main` branch.
 3. Use the `us-east-1` region.
 
-The EC2 and RDS instance profiles must allow access to Secrets Manager. The template uses these default names:
+The EC2 instance profile must allow access to the RDS secret in Secrets Manager. The template uses these default names.
 
 - SSH key: `vockey`
 - EC2 instance profile: `LabInstanceProfile`
@@ -44,7 +44,7 @@ curl -fsS https://checkip.amazonaws.com
 
 ## 3. Deploy the stack
 
-From the repository root, replace all placeholder values:
+Run the command from the repository root with your AWS and GitHub values.
 
 ```bash
 aws cloudformation deploy \
@@ -61,7 +61,7 @@ aws cloudformation deploy \
 
 For example, `YOUR_PUBLIC_IP/32` might be `203.0.113.25/32`. RDS takes several minutes to create.
 
-## 4. Open the application
+## 4. Find the API URL and publish the pages
 
 Get the public URL and IP:
 
@@ -71,7 +71,7 @@ aws cloudformation describe-stacks --region us-east-1 \
   --query 'Stacks[0].Outputs' --output table
 ```
 
-Open the `ApplicationURL` in a browser. Then verify the application:
+Use `ApplicationURL` as the API base URL when [publishing the pages](deploy-s3.md). Verify the API before uploading.
 
 ```bash
 curl -f http://PUBLIC_IP/health

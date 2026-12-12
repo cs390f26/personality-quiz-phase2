@@ -105,15 +105,31 @@ PYTHONPATH=src python scripts/create_tables.py
 PYTHONPATH=src python scripts/seed.py
 ```
 
-The seed script loads sample quiz content and results from `data/sample-data.sql`.
+The seed script loads sample quiz content and results from `data/sample-data.sql`. To reset your local data, confirm `.env` points to your laptop and run these from the repository root.
+
+```bash
+python -m scripts.delete_tables
+python -m scripts.create_tables
+python -m scripts.seed
+```
 
 
-## 7. Launch the web app
+## 7. Run the API and pages
 
-With MySQL running and the tables created:
+Start Flask from the repository root with MySQL running and the tables created.
 
 ```bash
 PYTHONPATH=src python -m personality_quiz.app
 ```
 
-Open [http://127.0.0.1:5000/](http://127.0.0.1:5000/).
+The API listens on port 5000. Check [the health endpoint](http://127.0.0.1:5000/health).
+
+In a second terminal, activate the virtual environment and serve the pages from the repository root.
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1 --directory ui
+```
+
+Open [the quiz](http://127.0.0.1:8000/). The shared `ui/config.js` selects the Flask API on port 5000 when you open the pages from `127.0.0.1` or `localhost`.
+
+Complete a quiz, open the saved answers on its result page, and check that the attempt appears in statistics and history. Use the [S3 guide](deploy-s3.md) to publish the same pages.

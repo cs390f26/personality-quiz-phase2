@@ -14,11 +14,11 @@ username before pasting the script into EC2.
 The script starts MariaDB on the instance, generates a password for the
 `quiz_app` account, and saves it in the app's owner-only `.env` file. The app
 connects to `127.0.0.1:3306` using the `personality_quiz` database. The script
-creates the tables, loads sample data, and starts the website.
+creates the tables, loads sample data, and starts the API.
 
-Once setup finishes, open `http://PUBLIC_IP/` and check
-`http://PUBLIC_IP/health`. If startup fails, connect by SSH and read the boot
-and service logs.
+Check `http://PUBLIC_IP/health` after setup. Use `http://PUBLIC_IP` as the API
+address when [publishing the static pages](deploy-s3.md). If startup fails,
+connect by SSH and read the boot and service logs.
 
 ```bash
 sudo tail -n 80 /var/log/cloud-init-output.log

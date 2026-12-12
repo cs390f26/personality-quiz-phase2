@@ -1,10 +1,10 @@
-"""Flask routes for the personality quiz API and existing page templates."""
+"""Flask routes for the personality quiz API."""
 
 import sys
 from collections import Counter
 
 import mysql.connector
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, request
 from flask_cors import CORS
 
 from personality_quiz import db
@@ -92,7 +92,7 @@ def _result_json(result):
 
 def create_app() -> Flask:
     """Create an app without opening a database connection at import time."""
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder=None)
     CORS(app, origins="*", send_wildcard=True)
 
     @app.errorhandler(db.DatabaseUnavailableError)
@@ -100,22 +100,6 @@ def create_app() -> Flask:
     def database_unavailable(error):
         app.logger.warning("Database request failed: %s", error)
         return jsonify({"status": "unavailable"}), 503
-
-    @app.get("/")
-    def index_page():
-        return render_template("index.html")
-
-    @app.get("/quiz")
-    def quiz_page():
-        return render_template("quiz.html")
-
-    @app.get("/results")
-    def results_page():
-        return render_template("results.html")
-
-    @app.get("/statistics-page")
-    def statistics_page():
-        return render_template("statistics.html")
 
     @app.get("/health")
     def health():

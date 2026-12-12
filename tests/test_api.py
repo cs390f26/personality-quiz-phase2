@@ -155,15 +155,34 @@ def test_list_quiz_results_returns_empty_list_when_no_attempts_exist(monkeypatch
     assert response.json == {"results": []}
 
 
-@pytest.mark.parametrize("path", ["/", "/quiz", "/results", "/statistics-page"])
-def test_page_routes_render_templates(path):
+@pytest.mark.parametrize("path", ["/", "/quiz", "/results", "/statistics-page", "/static/styles.css"])
+def test_api_does_not_serve_website_paths(path):
     app = create_app()
     app.config.update(TESTING=True)
 
     response = app.test_client().get(path)
 
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["http://127.0.0.1:8000", "http://quiz-example.s3-website-us-east-1.amazonaws.com"],
+)
+def test_submission_accepts_a_cross_origin_json_preflight(origin):
+    response = create_app().test_client().options(
+        "/quiz-results",
+        headers={
+            "Origin": origin,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+
     assert response.status_code == 200
-    assert response.mimetype == "text/html"
+    assert response.headers["Access-Control-Allow-Origin"] == "*"
+    assert "POST" in response.headers["Access-Control-Allow-Methods"].split(", ")
+    assert response.headers["Access-Control-Allow-Headers"].lower() == "content-type"
 
 
 def test_health_route_reports_database_availability(monkeypatch):
