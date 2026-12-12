@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Overall Statistics</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <header>
+        <h1>True Colors Personality Quiz</h1>
+    </header>
+
+    <main class="statistics-main">
+        <section class="statistics-heading">
+            <h2>Overall Statistics</h2>
+            <p>
+                See how completed quiz results are distributed across the four personality categories.
+            </p>
+        </section>
+
+        <p class="statistics-total" aria-live="polite">Loading statistics...</p>
+        <p class="statistics-error" role="alert" hidden></p>
+        <section class="statistics-grid" aria-label="Results by personality category"></section>
+        <p class="statistics-note">
+            Category percentages are based on completed attempts. Tied results count toward each winning category.
+        </p>
+
+        <section class="history-card" aria-labelledby="attempt-history-heading">
+            <h2 id="attempt-history-heading">Past Quiz Attempts</h2>
+            <p class="attempt-history-message" role="status">Loading past attempts...</p>
+            <ul class="attempt-history-list"></ul>
+        </section>
+
+        <nav class="statistics-actions" aria-label="Statistics navigation">
+            <a class="start-button" href="index.html">Back to Home</a>
+        </nav>
+    </main>
+
+    <footer>
+        Personality Quiz Project
+    </footer>
+
+    <script src="config.js"></script>
+    <script src="js/statistics.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quiz Results</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <header>
+        <h1>True Colors Personality Quiz</h1>
+    </header>
+
+    <main class="results-main">
+        <section class="results-card">
+            <div class="result-badge">Your Result</div>
+
+            <h2 id="result-heading">Loading your results...</h2>
+            <p class="results-error" role="alert" hidden></p>
+
+            <div class="result-panel">
+                <p class="result-label">Personality Type</p>
+                <h3 class="personality-result">Loading...</h3>
+                <p class="result-description"></p>
+            </div>
+
+            <div class="result-actions">
+                <button type="button" class="stats-button">View Overall Statistics</button>
+                <button type="button" class="secondary-button">Retake Quiz</button>
+            </div>
+
+            <div class="answers-review" aria-label="Answer review">
+                <h3>Your Breakdown</h3>
+                <p class="breakdown-message" role="status">Loading your answers...</p>
+                <ul class="response-list"></ul>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        Personality Quiz Project
+    </footer>
+
+    <script src="config.js"></script>
+    <script src="js/results.js"></script>
+</body>
+</html>
