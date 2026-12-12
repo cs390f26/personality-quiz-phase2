@@ -80,7 +80,10 @@ curl -fsS http://PUBLIC_IP/health
 curl -fsS http://PUBLIC_IP/questions
 ```
 
-Use `ApplicationURL` as the API base URL when [publishing the pages](deploy-s3.md), then submit a sample quiz to check saving and reading results.
+## 5. Publish the Static Pages
+
+Set `DEPLOY_URL` in `ui/config.js` to the stack’s `ApplicationURL`. From the project root, run the `aws s3 sync` command in the [S3 deployment guide](deploy-s3.md). Then open the S3 website, submit a sample quiz, and reopen the result to confirm it was saved.
+
 
 ## Troubleshooting
 

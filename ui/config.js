@@ -1,4 +1,4 @@
-const DEPLOY_URL = "http://3.82.112.20";
+const DEPLOY_URL = "http://44.212.27.114";
 
 const API_BASE =
   location.hostname === "127.0.0.1" || location.hostname === "localhost"
