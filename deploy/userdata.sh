@@ -51,9 +51,8 @@ DB_NAME=personality_quiz
 $database_auth
 ENV
 
-echo "Creating the quiz tables and loading sample data."
-runuser -u ec2-user -- .venv/bin/python scripts/create_tables.py
-runuser -u ec2-user -- .venv/bin/python scripts/seed.py
+echo "Checking quiz database setup."
+runuser -u ec2-user -- .venv/bin/python -m scripts.initialize_db
 
 echo "Starting the application."
 install -m 0644 deploy/personality_quiz.service /etc/systemd/system/personality_quiz.service

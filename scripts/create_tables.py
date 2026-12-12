@@ -113,6 +113,19 @@ def _tables_exist(cursor) -> bool:
     return any(table_name in existing_tables for table_name in REQUIRED_TABLES)
 
 
+def create_tables(connection) -> None:
+    """Create missing tables and migrate data from the legacy tie table."""
+    with connection.cursor() as cursor:
+        for statement in CREATE_TABLES_SQL.split(";"):
+            if statement.strip():
+                cursor.execute(statement)
+        cursor.execute(
+            "ALTER TABLE personality_types "
+            "MODIFY description VARCHAR(2550) NOT NULL"
+        )
+        _migrate_legacy_ties(cursor)
+
+
 def main() -> None:
     """Create the quiz schema if it does not already exist."""
     try:
@@ -131,16 +144,7 @@ def main() -> None:
     )
 
     try:
-        with connection.cursor() as cursor:
-            for statement in CREATE_TABLES_SQL.split(";"):
-                if statement.strip():
-                    cursor.execute(statement)
-            cursor.execute(
-                "ALTER TABLE personality_types "
-                "MODIFY description VARCHAR(2550) NOT NULL"
-            )
-            _migrate_legacy_ties(cursor)
-
+        create_tables(connection)
         print("MySQL tables are ready.")
     except Error as exc:
         print(f"Failed to create MySQL tables: {exc}", file=sys.stderr)

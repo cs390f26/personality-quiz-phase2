@@ -70,21 +70,16 @@ brew install mysql
 brew services start mysql
 ```
 
-Create the database and application account using a **MySQL administrator**. When prompted for a password, enter your MySQL administration password instead of the application password. For a fresh local installation with no root password, press Enter at the prompt. Use the administrator account configured for your installation if it is not `root`:
-
-```bash
-mysql -u root -p < scripts/setup_db.sql
-```
-
-The script creates the `personality_quiz` database. Create the application account using the same password as `DB_PASSWORD` in `.env`:
+Connect as a **MySQL administrator**. Use your MySQL administrator password. If your account uses a different name, replace `root`.
 
 ```bash
 mysql -u root -p
 ```
 
-At the MySQL prompt, run the following, replacing `your_local_password` with that password:
+At the MySQL prompt, create the database and application account. Replace `your_local_password` with the `DB_PASSWORD` value from your local `.env`.
 
 ```sql
+CREATE DATABASE IF NOT EXISTS personality_quiz;
 CREATE USER IF NOT EXISTS 'quiz_app'@'127.0.0.1' IDENTIFIED BY 'your_local_password';
 ALTER USER 'quiz_app'@'127.0.0.1' IDENTIFIED BY 'your_local_password';
 GRANT ALL PRIVILEGES ON personality_quiz.* TO 'quiz_app'@'127.0.0.1';

@@ -61,9 +61,11 @@ aws cloudformation deploy \
 
 For example, `YOUR_PUBLIC_IP/32` might be `203.0.113.25/32`. RDS takes several minutes to create.
 
-## 4. Find the API URL and publish the pages
+## 4. Check the deployed API
 
-Get the public URL and IP:
+EC2 creates missing tables and loads sample data into a new RDS database before starting the API. A database lock coordinates setup if instances start together. Later launches use the existing quiz data.
+
+Once the stack finishes creating, get the public URL and IP.
 
 ```bash
 aws cloudformation describe-stacks --region us-east-1 \
@@ -71,12 +73,14 @@ aws cloudformation describe-stacks --region us-east-1 \
   --query 'Stacks[0].Outputs' --output table
 ```
 
-Use `ApplicationURL` as the API base URL when [publishing the pages](deploy-s3.md). Verify the API before uploading.
+Use the `PublicIP` output in the commands below. Expect `{"status":"ok"}` from `/health` and the seeded questions from `/questions` on a fresh stack.
 
 ```bash
-curl -f http://PUBLIC_IP/health
-curl -f http://PUBLIC_IP/questions
+curl -fsS http://PUBLIC_IP/health
+curl -fsS http://PUBLIC_IP/questions
 ```
+
+Use `ApplicationURL` as the API base URL when [publishing the pages](deploy-s3.md), then submit a sample quiz to check saving and reading results.
 
 ## Troubleshooting
 
