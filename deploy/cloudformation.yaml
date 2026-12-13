@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: "2010-09-09"
-Description: Personality Quiz on one EC2 instance with private MySQL RDS in an existing VPC.
+Description: Personality Quiz behind an Application Load Balancer, with EC2 Auto Scaling and private MySQL RDS.
 
 Parameters:
   GitHubUsername:
@@ -12,10 +12,10 @@ Parameters:
     Description: Existing VPC, such as the Learner Lab default VPC.
   PublicSubnetId:
     Type: AWS::EC2::Subnet::Id
-    Description: Subnet in this VPC with an internet gateway route for EC2.
+    Description: First public subnet in this VPC with an internet gateway route.
   SecondSubnetId:
     Type: AWS::EC2::Subnet::Id
-    Description: Second subnet in the same VPC in a different Availability Zone.
+    Description: Second public subnet in the same VPC in a different Availability Zone, with an internet gateway route.
   SSHLocation:
     Type: String
     Description: Trusted IPv4 CIDR for SSH, such as your public IP with /32.
@@ -30,7 +30,6 @@ Parameters:
     Description: EC2 key pair for SSH access.
 
 Resources:
-
   BalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -107,50 +106,126 @@ Resources:
       MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:username}}"
       MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:password}}"
 
-  PersonalityQuizInstance:
-    Type: AWS::EC2::Instance
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: personality-quiz-launch-template
+      LaunchTemplateData:
+        ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
+        InstanceType: t3.micro
+        KeyName: !Ref KeyName
+        IamInstanceProfile:
+          Name: !Ref InstanceProfileName
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: true
+            Groups:
+              - !GetAtt PersonalityQuizInstanceSecurityGroup.GroupId
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: personality-quiz
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euo pipefail
+            trap '/opt/aws/bin/cfn-signal -e "?"--stack"{AWS::StackName}" --resource AutoScalingGroup --region "${AWS::Region}" || true' EXIT
+
+            bootstrap=$(mktemp)
+            curl -fsSL --connect-timeout 10 --max-time 60 \
+              "https://raw.githubusercontent.com/${GitHubUsername}/personality-quiz-phase2/main/deploy/userdata.sh" \
+              -o "$bootstrap"
+
+            GITHUB_USERNAME="${GitHubUsername}" \
+            DB_HOST="${PersonalityQuizDatabase.Endpoint.Address}" \
+            DB_PORT="${PersonalityQuizDatabase.Endpoint.Port}" \
+            DB_SECRET_ARN="${DatabaseCredentials}" \
+            AWS_DEFAULT_REGION="${AWS::Region}" \
+              bash "$bootstrap"
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Name: personality-quiz-target-group
+      Port: 80
+      Protocol: HTTP
+      VpcId: !Ref VpcId
+      HealthCheckPath: /health
+      TargetType: instance
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Name: personality-quiz-load-balancer
+      Scheme: internet-facing
+      Type: application
+      IpAddressType: ipv4
+      SecurityGroups:
+        - !GetAtt BalancerSecurityGroup.GroupId
+      Subnets:
+        - !Ref PublicSubnetId
+        - !Ref SecondSubnetId
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn:
+      - PersonalityQuizDatabase
+      - Listener
     CreationPolicy:
       ResourceSignal:
+        Count: 1
         Timeout: PT8M
+    UpdatePolicy:
+      AutoScalingRollingUpdate:
+        MinInstancesInService: 1
+        MaxBatchSize: 1
+        PauseTime: PT8M
+        WaitOnResourceSignals: true
+        SuspendProcesses:
+          - AlarmNotification
+          - AZRebalance
+          - ReplaceUnhealthy
     Properties:
-      ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
-      InstanceType: t3.micro
-      KeyName: !Ref KeyName
-      IamInstanceProfile: !Ref InstanceProfileName
-      NetworkInterfaces:
-        - DeviceIndex: "0"
-          AssociatePublicIpAddress: true
-          GroupSet: [!GetAtt PersonalityQuizInstanceSecurityGroup.GroupId]
-          SubnetId: !Ref PublicSubnetId
-      UserData:
-        Fn::Base64: !Sub |
-          #!/bin/bash
-          set -euo pipefail
-          trap '/opt/aws/bin/cfn-signal -e "$?" --stack "${AWS::StackName}" --resource PersonalityQuizInstance --region "${AWS::Region}"' EXIT
+      AutoScalingGroupName: personality-quiz-auto-scaling
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      VPCZoneIdentifier:
+        - !Ref PublicSubnetId
+        - !Ref SecondSubnetId
+      TargetGroupARNs:
+        - !Ref TargetGroup
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 480
+      MinSize: "1"
+      MaxSize: "3"
+      DesiredCapacity: "1"
 
-          bootstrap=$(mktemp)
-          curl -fsSL --connect-timeout 10 --max-time 60 \
-            "https://raw.githubusercontent.com/${GitHubUsername}/personality-quiz-phase2/main/deploy/userdata.sh" \
-            -o "$bootstrap"
-
-          GITHUB_USERNAME="${GitHubUsername}" \
-          DB_HOST="${PersonalityQuizDatabase.Endpoint.Address}" \
-          DB_PORT="${PersonalityQuizDatabase.Endpoint.Port}" \
-          DB_SECRET_ARN="${DatabaseCredentials}" \
-          AWS_DEFAULT_REGION="${AWS::Region}" \
-            bash "$bootstrap"
-      Tags:
-        - Key: Name
-          Value: personality-quiz
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 50
 
 Outputs:
   ApplicationURL:
     Description: Base HTTP URL of the Personality Quiz API.
-    Value: !Sub "http://${PersonalityQuizInstance.PublicIp}"
-
-  PublicIP:
-    Description: Public IPv4 address for SSH.
-    Value: !GetAtt PersonalityQuizInstance.PublicIp
+    Value: !Sub "http://${LoadBalancer.DNSName}"
 
   DatabaseEndpoint:
     Description: Private MySQL hostname.
