@@ -4,9 +4,9 @@ This deployment creates an EC2 API server and a private MySQL RDS database in an
 
 ## 1. Prepare AWS and GitHub
 
-1. Start or resume your AWS Learner Lab and configure the AWS CLI with the active credentials.
+1. Ensure that your AWS credentials are configured: With your AWS Learner Lab running, select `AWS Details` and copy the credentials that appear after clicking `Show` beneath `AWS CLI`.
 2. Push the project to a public GitHub repository on the `main` branch.
-3. Use the `us-east-1` region.
+3. In the AWS management console, check that you are in the `us-east-1` region.
 
 The EC2 instance profile must allow access to the RDS secret in Secrets Manager. The template uses these default names.
 
@@ -23,7 +23,7 @@ AWS_PAGER="" aws ec2 describe-vpcs --region us-east-1 \
   --query 'Vpcs[].VpcId' --output text
 ```
 
-Replace `VPC_ID` below, then list its subnets:
+Replace `vpc_EXAMPLE` below with the VPC name you got from the above command, then run this command to list the subnets of that VPC:
 
 ```bash
 AWS_PAGER="" aws ec2 describe-subnets --region us-east-1 \
@@ -31,12 +31,11 @@ AWS_PAGER="" aws ec2 describe-subnets --region us-east-1 \
   --query 'Subnets[].[SubnetId,AvailabilityZone,MapPublicIpOnLaunch]' --output table
 ```
 
-Choose:
+Of those subnets, choose the subnet IDs (first column) of two:
+- One public subnet for the EC2 instance.
+- A second subnet in a different Availability Zone (any of the other ones) for RDS.
 
-- One public subnet for EC2.
-- A second subnet in a different Availability Zone for RDS.
-
-Find your public IP:
+Next, find your public IP:
 
 ```bash
 curl -fsS https://checkip.amazonaws.com
@@ -44,7 +43,7 @@ curl -fsS https://checkip.amazonaws.com
 
 ## 3. Deploy the stack
 
-Run the command from the repository root with your AWS and GitHub values.
+Run the command from the repository root with your Github username and AWS values gathered from the previous step. You are to replace the values `YOUR_GITHUB_USERNAME`, `vpc-EXAMPLE`, `subnet-PUBLIC`, `subnet-SECOND_AZ`, and `YOUR_PUBLIC_IP` with these values.
 
 ```bash
 aws cloudformation deploy \
@@ -59,7 +58,7 @@ aws cloudformation deploy \
     SSHLocation=YOUR_PUBLIC_IP/32
 ```
 
-For example, `YOUR_PUBLIC_IP/32` might be `203.0.113.25/32`. RDS takes several minutes to create.
+At this point the stack will have `CREATE_IN_PROGRESS` as its status, which you can monitor on AWS. Be aware that RDS takes several minutes to create.
 
 ## 4. Check the deployed API
 
