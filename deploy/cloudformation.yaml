@@ -33,7 +33,6 @@ Resources:
   BalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: personality-quiz-balancer-sg
       GroupDescription: Allow HTTP to the load balancer.
       VpcId: !Ref VpcId
       SecurityGroupIngress:
@@ -46,7 +45,6 @@ Resources:
   PersonalityQuizInstanceSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: personality-quiz-instance-sg
       GroupDescription: Allow SSH and HTTP from the load balancer.
       VpcId: !Ref VpcId
       SecurityGroupIngress:
