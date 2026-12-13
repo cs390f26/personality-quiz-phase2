@@ -30,20 +30,37 @@ Parameters:
     Description: EC2 key pair for SSH access.
 
 Resources:
-  PersonalityQuizSecurityGroup:
+
+  BalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: Allow HTTP and SSH to Personality Quiz.
+      GroupName: personality-quiz-balancer-sg
+      GroupDescription: Allow HTTP to the load balancer.
       VpcId: !Ref VpcId
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
           ToPort: 80
           CidrIp: 0.0.0.0/0
+          Description: HTTP
+
+  PersonalityQuizInstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: personality-quiz-instance-sg
+      GroupDescription: Allow SSH and HTTP from the load balancer.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 22
           ToPort: 22
           CidrIp: !Ref SSHLocation
+          Description: SSH
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !GetAtt BalancerSecurityGroup.GroupId
+          Description: HTTP from the load balancer
 
   DatabaseSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -54,7 +71,7 @@ Resources:
         - IpProtocol: tcp
           FromPort: 3306
           ToPort: 3306
-          SourceSecurityGroupId: !GetAtt PersonalityQuizSecurityGroup.GroupId
+          SourceSecurityGroupId: !GetAtt PersonalityQuizInstanceSecurityGroup.GroupId
 
   DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
@@ -103,7 +120,7 @@ Resources:
       NetworkInterfaces:
         - DeviceIndex: "0"
           AssociatePublicIpAddress: true
-          GroupSet: [!GetAtt PersonalityQuizSecurityGroup.GroupId]
+          GroupSet: [!GetAtt PersonalityQuizInstanceSecurityGroup.GroupId]
           SubnetId: !Ref PublicSubnetId
       UserData:
         Fn::Base64: !Sub |
