@@ -130,7 +130,7 @@ Resources:
           Fn::Base64: !Sub |
             #!/bin/bash
             set -euo pipefail
-            trap '/opt/aws/bin/cfn-signal -e "?"--stack"{AWS::StackName}" --resource AutoScalingGroup --region "${AWS::Region}" || true' EXIT
+            trap '/opt/aws/bin/cfn-signal -e "$?" --stack "${AWS::StackName}" --resource AutoScalingGroup --region "${AWS::Region}" || true' EXIT
 
             bootstrap=$(mktemp)
             curl -fsSL --connect-timeout 10 --max-time 60 \
