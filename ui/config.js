@@ -1,4 +1,4 @@
-const DEPLOY_URL = "http://personality-quiz-load-balancer-1202267738.us-east-1.elb.amazonaws.com";
+const DEPLOY_URL = "http://personality-quiz-load-balancer-1715048340.us-east-1.elb.amazonaws.com";
 
 const API_BASE =
   location.hostname === "127.0.0.1" || location.hostname === "localhost"
