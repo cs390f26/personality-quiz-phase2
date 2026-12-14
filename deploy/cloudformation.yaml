@@ -7,27 +7,23 @@ Parameters:
     Default: cs390f26
     Description: Owner of the public personality-quiz-phase2 repository to deploy from main.
     AllowedPattern: "^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$"
+
   VpcId:
     Type: AWS::EC2::VPC::Id
     Description: Existing VPC, such as the Learner Lab default VPC.
+
   PublicSubnetId:
     Type: AWS::EC2::Subnet::Id
     Description: First public subnet in this VPC with an internet gateway route.
+
   SecondSubnetId:
     Type: AWS::EC2::Subnet::Id
     Description: Second public subnet in the same VPC in a different Availability Zone, with an internet gateway route.
+    
   SSHLocation:
     Type: String
     Description: Trusted IPv4 CIDR for SSH, such as your public IP with /32.
     AllowedPattern: "^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/(?:3[0-2]|[12]?[0-9])$"
-  InstanceProfileName:
-    Type: String
-    Default: LabInstanceProfile
-    Description: Existing EC2 instance profile allowed to read the database secret.
-  KeyName:
-    Type: AWS::EC2::KeyPair::KeyName
-    Default: vockey
-    Description: EC2 key pair for SSH access.
 
 Resources:
   BalancerSecurityGroup:
@@ -111,9 +107,9 @@ Resources:
       LaunchTemplateData:
         ImageId: "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}"
         InstanceType: t3.micro
-        KeyName: !Ref KeyName
+        KeyName: vockey
         IamInstanceProfile:
-          Name: !Ref InstanceProfileName
+          Name: LabInstanceProfile
         NetworkInterfaces:
           - DeviceIndex: 0
             AssociatePublicIpAddress: true
