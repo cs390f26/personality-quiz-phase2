@@ -1,6 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: Personality Quiz behind an Application Load Balancer, with EC2 Auto Scaling and private MySQL RDS.
 
+#Creates the following resource parameters:
+#  - VPC ID
+#  - Public Subnet ID
+#  - Second Subnet ID
 Parameters:
   GitHubUsername:
     Type: String
@@ -19,12 +23,16 @@ Parameters:
   SecondSubnetId:
     Type: AWS::EC2::Subnet::Id
     Description: Second public subnet in the same VPC in a different Availability Zone, with an internet gateway route.
-    
+
   SSHLocation:
     Type: String
     Description: Trusted IPv4 CIDR for SSH, such as your public IP with /32.
     AllowedPattern: "^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/(?:3[0-2]|[12]?[0-9])$"
 
+# Creates the following security groups:
+#  - BalancerSecurityGroup: allows HTTP from the internet to the load balancer.
+#  - PersonalityQuizInstanceSecurityGroup: allows SSH from the trusted CIDR and HTTP from the load balancer to the EC2 instance.
+#  - DatabaseSecurityGroup: allows MySQL from the EC2 instance to the RDS database.
 Resources:
   BalancerSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -66,12 +74,14 @@ Resources:
           ToPort: 3306
           SourceSecurityGroupId: !GetAtt PersonalityQuizInstanceSecurityGroup.GroupId
 
+# Creates the Database SubnetGroup and assigns the RDS database to the two subnets. 
   DatabaseSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
       DBSubnetGroupDescription: Two Availability Zones for Personality Quiz RDS.
       SubnetIds: [!Ref PublicSubnetId, !Ref SecondSubnetId]
 
+# Creates the RDS database and generates a random password for the quiz_app user. The password is stored in AWS Secrets Manager.
   DatabaseCredentials:
     Type: AWS::SecretsManager::Secret
     Properties:
@@ -82,6 +92,7 @@ Resources:
         PasswordLength: 32
         ExcludePunctuation: true
 
+# Creates the RDS database instance with the generated credentials.
   PersonalityQuizDatabase:
     Type: AWS::RDS::DBInstance
     DeletionPolicy: Delete
@@ -100,6 +111,7 @@ Resources:
       MasterUsername: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:username}}"
       MasterUserPassword: !Sub "{{resolve:secretsmanager:${DatabaseCredentials}:SecretString:password}}"
 
+# Creates the IAM role and instance profile for the EC2 instance to access the RDS database and Secrets Manager.
   LaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
@@ -138,6 +150,7 @@ Resources:
             AWS_DEFAULT_REGION="${AWS::Region}" \
               bash "$bootstrap"
 
+# Creates the Target group for the EC2 instances. 
   TargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
@@ -148,6 +161,7 @@ Resources:
       HealthCheckPath: /health
       TargetType: instance
 
+# Creates the Application Load Balancer for the EC2 instances. 
   LoadBalancer:
     Type: AWS::ElasticLoadBalancingV2::LoadBalancer
     Properties:
@@ -161,6 +175,7 @@ Resources:
         - !Ref PublicSubnetId
         - !Ref SecondSubnetId
 
+# Creates the Listener for the Application Load Balancer.
   Listener:
     Type: AWS::ElasticLoadBalancingV2::Listener
     Properties:
@@ -171,6 +186,8 @@ Resources:
         - Type: forward
           TargetGroupArn: !Ref TargetGroup
 
+# Creates the Auto Scaling Group for the EC2 instances. 
+# - The Auto Scaling Group is configured to use the Launch Template and the Target Group.
   AutoScalingGroup:
     Type: AWS::AutoScaling::AutoScalingGroup
     DependsOn:
@@ -205,7 +222,8 @@ Resources:
       MinSize: "1"
       MaxSize: "3"
       DesiredCapacity: "1"
-
+# CPU scaling policy for the Auto Scaling Group. 
+# The policy scales the number of EC2 instances based on the average CPU utilization of the instances in the group. 
   CpuScalingPolicy:
     Type: AWS::AutoScaling::ScalingPolicy
     Properties:
@@ -215,16 +233,17 @@ Resources:
         PredefinedMetricSpecification:
           PredefinedMetricType: ASGAverageCPUUtilization
         TargetValue: 50
-
+# Outputs for the Application Load Balancer, RDS database, and Secrets Manager credentials.
 Outputs:
+# Outputs for the Application Load Balancer.
   ApplicationURL:
     Description: Base HTTP URL of the Personality Quiz API.
     Value: !Sub "http://${LoadBalancer.DNSName}"
-
+# Outputs for the RDS database and Secrets Manager credentials.
   DatabaseEndpoint:
     Description: Private MySQL hostname.
     Value: !GetAtt PersonalityQuizDatabase.Endpoint.Address
-
+# Outputs for the RDS database and Secrets Manager credentials.
   DatabaseSecretArn:
     Description: ARN of the generated database credentials.
     Value: !Ref DatabaseCredentials
