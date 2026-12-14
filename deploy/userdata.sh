@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_DIR=/home/ec2-user/personality-quiz-monolith
+APP_DIR=/home/ec2-user/personality-quiz-phase2
 GITHUB_USERNAME=${GITHUB_USERNAME:-cs390f26}
 
 echo "Installing the application."
